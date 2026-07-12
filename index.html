@@ -1,302 +1,220 @@
 <!doctype html>
 <html lang="ko">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>DCSS Stone Soup 코드 스터디</title>
-    <link rel="stylesheet" href="assets/styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCSS 코드 스터디 | 빌드에서 한 턴까지</title>
+  <meta name="description" content="Rocky 8 WSL에서 DCSS를 빌드하고 한 턴의 실행 경로를 따라가는 실습 강좌">
+  <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
-    <div class="shell">
-        <aside class="sidebar" aria-label="강좌 목차">
-            <div class="brand">
-                <div class="mark">DC</div>
-                <div>
-                    <strong>Stone Soup Study</strong>
-                    <span>빌드부터 턴 루프까지</span>
-                </div>
-            </div>
-            <nav>
-                <a href="#build">1. 빌드 실습</a>
-                <a href="#map">2. 소스 지도</a>
-                <a href="#entry">3. 진입점</a>
-                <a href="#startup">4. 시작 단계</a>
-                <a href="#turn">5. 턴 루프</a>
-                <a href="#state">6. 상태 객체</a>
-                <a href="#data">7. 데이터와 Lua</a>
-                <a href="#coverage">8. 커버리지</a>
-                <a href="#tests">9. 테스트와 과제</a>
-            </nav>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="#top"><b>DC</b><span><strong>Stone Soup Study</strong><small>BUILD · TRACE · MODIFY</small></span></a>
+    <nav>
+      <a href="#roadmap"><i>00</i>학습 로드맵</a>
+      <a href="#build"><i>01</i>빌드와 결과물</a>
+      <a href="#map"><i>02</i>소스 위치 지도</a>
+      <a href="#entry"><i>03</i>프로그램 시작</a>
+      <a href="#turn"><i>04</i>한 턴 추적</a>
+      <a href="#screen"><i>05</i>실행 화면</a>
+      <a href="#design"><i>06</i>상태와 설계</a>
+      <a href="#lab"><i>07</i>디버거 실습</a>
+    </nav>
+    <p class="revision">분석 기준<br><code>DCSS ad7af12</code></p>
+  </aside>
+
+  <main>
+    <header class="hero" id="top">
+      <div>
+        <p class="eyebrow">Dungeon Crawl Stone Soup · source course</p>
+        <h1>빌드 결과를 눈으로 보고,<br>한 번의 이동을 코드로 추적한다.</h1>
+        <p class="lead">전자회로의 입력, 명령 디코더, 상태 레지스터, 다음 클럭처럼 게임 루프를 읽습니다. 실제 소스 위치와 실행 전후 화면을 한 흐름으로 연결했습니다.</p>
+        <div class="actions"><a href="#build">빌드부터 시작</a><a href="#turn">턴 흐름 보기</a></div>
+      </div>
+      <div class="game-window" aria-label="DCSS 콘솔 화면 예시">
+        <div class="window-bar"><span></span><span></span><span></span><code>crawl</code></div>
+        <pre><span class="wall">###########</span>
+<span class="wall">#</span>....<span class="item">)</span>....<span class="wall">#</span>  HP: <b>15/15</b>
+<span class="wall">#</span>..<span class="monster">g</span>......<span class="wall">#</span>  MP: <b>3/3</b>
+<span class="wall">#</span>...<span class="player">@</span>.....<span class="wall">#</span>  D:1
+<span class="wall">#</span>.........<span class="wall">#</span>
+<span class="wall">###########</span>
+
+<span class="message">A goblin comes into view.</span>
+<span class="prompt">_</span></pre>
+      </div>
+    </header>
+
+    <section id="roadmap">
+      <div class="title"><b>00</b><div><p>학습 로드맵</p><h2>큰 코드를 읽는 기준점 네 개</h2></div></div>
+      <div class="roadmap">
+        <article><b>1</b><h3>Build</h3><p>실행 파일의 위치와 성공 신호를 확인합니다.</p><code>source/crawl</code></article><i>→</i>
+        <article><b>2</b><h3>Locate</h3><p>질문에 답하는 파일과 함수를 찾습니다.</p><code>main.cc</code></article><i>→</i>
+        <article><b>3</b><h3>Trace</h3><p>오른쪽 이동 한 번의 호출을 따라갑니다.</p><code>CMD_MOVE_RIGHT</code></article><i>→</i>
+        <article><b>4</b><h3>Probe</h3><p>중단점으로 예상한 흐름을 검증합니다.</p><code>gdb break</code></article>
+      </div>
+      <div class="analogy"><strong>전자공학식 대응</strong><span>키 입력</span><i>→</i><span>명령 디코더</span><i>→</i><span>상태 갱신</span><i>→</i><span>월드 반응</span><i>→</i><span>화면 출력</span></div>
+    </section>
+
+    <section class="tint" id="build">
+      <div class="title"><b>01</b><div><p>Rocky 8 · WSL x64</p><h2>빌드 명령과 성공 결과를 함께 보기</h2></div></div>
+      <div class="build-grid">
+        <article><header><b>01</b><small>약 1분</small></header><h3>소스 받기</h3><p>공식 저장소를 <code>crawl/</code>에 받습니다.</p><pre><button>복사</button><code>./scripts/clone_crawl.sh</code></pre><footer><span>생성 위치</span><code>crawl/crawl-ref/source/</code></footer></article>
+        <article><header><b>02</b><small>sudo 필요</small></header><h3>의존성 설치</h3><p>컴파일러, make, ncurses와 빌드 도구를 설치합니다.</p><pre><button>복사</button><code>./scripts/rocky8_setup_deps.sh --console -y</code></pre><footer><span>성공 신호</span><code>dependencies are ready</code></footer></article>
+        <article><header><b>03</b><small>수 분</small></header><h3>콘솔 빌드</h3><p>bundled Lua·SQLite 등을 사용해 환경 차이를 줄입니다.</p><pre><button>복사</button><code>./scripts/build_crawl.sh --console --use-submodules</code></pre><footer><span>실행 파일</span><code>crawl/crawl-ref/source/crawl</code></footer></article>
+        <article><header><b>04</b><small>자동 검사</small></header><h3>스모크 테스트</h3><p>실행 파일과 데이터 경로를 짧게 검사합니다.</p><pre><button>복사</button><code>./scripts/smoke_test.sh</code></pre><footer><span>기대 결과</span><code>All smoke tests passed</code></footer></article>
+      </div>
+      <div class="two-col">
+        <article class="panel"><h3>빌드 후 디렉터리</h3><pre class="tree"><code>crawl/crawl-ref/source/
+├── crawl          <em>← 실행 파일</em>
+├── main.cc        <em>← 진입점·턴 루프</em>
+├── movement.cc    <em>← 이동·근접 공격</em>
+├── mon-act.cc     <em>← 몬스터 행동</em>
+├── dat/           <em>← 맵·설명·Lua</em>
+└── settings/      <em>← 기본 설정</em></code></pre></article>
+        <article class="panel"><h3>직접 실행한 결과</h3><pre class="tree"><code>$ cd crawl/crawl-ref/source
+$ ./crawl
+
+Dungeon Crawl Stone Soup
+[N]ew Game  [T]utorial  [Q]uit
+
+Welcome, adventurer.</code></pre><p class="caption">콘솔 빌드는 터미널 안에 전체 게임 UI를 엽니다.</p></article>
+      </div>
+    </section>
+
+    <section id="map">
+      <div class="title"><b>02</b><div><p>소스 위치 지도</p><h2>질문에서 파일로 이동하기</h2></div></div>
+      <div class="map-grid">
+        <div class="source-map">
+          <header><strong>crawl-ref/source/</strong><span>게임 본체</span></header>
+          <div class="hot"><code>main.cc</code><span>시작 · 입력 · 분배 · 월드 반응</span><b>START</b></div>
+          <div><code>startup.cc</code><span>새 게임 / 저장 복구</span></div>
+          <div><code>movement.cc</code><span>이동 · 충돌 · 근접 공격</span></div>
+          <div><code>mon-act.cc</code><span>몬스터 행동 스케줄링</span></div>
+          <div><code>player*.cc</code><span>플레이어 상태와 반응</span></div>
+          <div><code>dgn-*.cc · maps.cc</code><span>층과 vault 생성</span></div>
+          <div><code>item-*.cc · invent.cc</code><span>아이템과 인벤토리</span></div>
+          <div class="data"><code>dat/</code><span>설명 · 맵 · Lua 콘텐츠</span><b>DATA</b></div>
+        </div>
+        <aside class="questions"><h3>무엇이 궁금한가?</h3>
+          <a href="#entry"><span>게임은 어디서 시작하지?</span><code>main.cc:240</code></a>
+          <a href="#entry"><span>새 게임과 로드는 어디서 갈리지?</span><code>startup.cc:1013</code></a>
+          <a href="#turn"><span>키 입력은 어디서 명령이 되지?</span><code>main.cc:1083</code></a>
+          <a href="#turn"><span>오른쪽 이동은 누가 처리하지?</span><code>main.cc:2132</code></a>
+          <a href="#turn"><span>몬스터는 언제 움직이지?</span><code>main.cc:2625</code></a>
         </aside>
+      </div>
+      <div class="tip"><strong>읽기 규칙</strong><p>파일 전체를 읽지 말고 함수 이름을 검색한 뒤 호출자 1개와 피호출자 1개만 펼치세요. 회로 블록 하나 크기로 범위를 제한하는 방식입니다.</p></div>
+    </section>
 
-        <main>
-            <section class="intro" id="top">
-                <div>
-                    <p class="eyebrow">Dungeon Crawl Stone Soup 코드 강좌</p>
-                    <h1>대형 로그라이크 코드를 한 턴씩 읽기</h1>
-                    <p>
-                        C/C++ 기본 지식이 있는 학습자가 DCSS를 빌드하고, `main()`에서 입력 처리와 몬스터 턴까지 이어지는
-                        실행 흐름을 따라가도록 만든 로컬 강좌입니다.
-                    </p>
-                </div>
-                <div class="quick-panel">
-                    <span>오늘의 목표</span>
-                    <ol>
-                        <li>Rocky 8 WSL에서 빌드한다.</li>
-                        <li>`main.cc`의 실행 흐름을 잡는다.</li>
-                        <li>플레이어 입력 한 번이 월드 반응으로 이어지는 구조를 읽는다.</li>
-                    </ol>
-                </div>
-            </section>
+    <section class="dark" id="entry">
+      <div class="title"><b>03</b><div><p>프로그램 진입점</p><h2><code>main()</code>은 게임 전에 런타임을 조립한다</h2></div></div>
+      <div class="startup">
+        <article><b>1</b><code>main()</code><small>main.cc:240</small><p>locale, crash handler, keybinding과 signal 준비</p></article><i>→</i>
+        <article><b>2</b><code>read_init_file()</code><small>main.cc:296</small><p>rc 옵션과 데이터 경로 읽기</p></article><i>→</i>
+        <article><b>3</b><code>_launch_game_loop()</code><small>main.cc:390</small><p>종료·저장·재시작을 감싸는 바깥 루프</p></article><i>→</i>
+        <article><b>4</b><code>startup_step()</code><small>startup.cc:1013</small><p>저장 복구 또는 새 캐릭터 생성</p></article>
+      </div>
+      <div class="code-study">
+        <article class="code-panel"><header><span>crawl-ref/source/main.cc</span><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L240">공식 소스 ↗</a></header><pre><code><i>240</i> int main(int argc, char *argv[])
+<i>241</i> {
+<i>264</i>     init_crash_handler();
+<i>269</i>     init_keybindings();
+<i>275</i>     init_signals();
+<i>278</i>     parse_args(argc, argv, true);
+<i>296</i>     read_init_file();
+<i>300</i>     parse_args(argc, argv, false);
+<i class="mark">327</i>     _launch_game_loop();
+<i>335</i> }</code></pre></article>
+        <aside class="notes"><h3>왜 옵션을 두 번 읽나?</h3><ol><li><b>첫 번째 pass</b><span>rc 파일과 데이터 경로를 먼저 결정</span></li><li><b>rc load</b><span>파일에서 실제 게임 설정 구성</span></li><li><b>두 번째 pass</b><span>명령행 값으로 최종 override</span></li></ol><div><span>우선순위 회로</span><code>default → rc → CLI</code></div></aside>
+      </div>
+    </section>
 
-            <section class="band" id="build">
-                <div class="section-head">
-                    <p class="eyebrow">Module 1</p>
-                    <h2>빌드 실습</h2>
-                    <p>공식 소스는 빌드 스크립트가 `$HOME/src/crawl`에 받고, 스터디 결과물은 이 저장소에 따로 둡니다.</p>
-                </div>
+    <section id="turn">
+      <div class="title"><b>04</b><div><p>Case study · 오른쪽 이동</p><h2><kbd>l</kbd> 한 번이 세계의 한 턴이 되는 과정</h2></div></div>
+      <div class="legend"><span class="blue">입력/해석</span><span class="teal">플레이어</span><span class="red">월드/몬스터</span><span class="amber">출력</span></div>
+      <div class="turn-flow">
+        <article class="blue"><header><b>1</b><small>INPUT</small></header><h3><kbd>l</kbd> 키 입력</h3><code>_input()</code><p>턴 준비 후 키 입력을 기다립니다.</p><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L1083">main.cc:1083 ↗</a></article><i>→</i>
+        <article class="blue"><header><b>2</b><small>DECODE</small></header><h3>명령으로 변환</h3><code>CMD_MOVE_RIGHT</code><p>문자를 의미 있는 enum으로 바꿉니다.</p><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L2095">main.cc:2095 ↗</a></article><i>→</i>
+        <article class="teal"><header><b>3</b><small>DISPATCH</small></header><h3>이동 함수 호출</h3><code>move_player_action({1, 0})</code><p>switch가 명령을 실제 동작에 연결합니다.</p><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L2132">main.cc:2132 ↗</a></article><i>→</i>
+        <article class="teal"><header><b>4</b><small>COMMIT</small></header><h3>위치·시간 갱신</h3><code>movement.cc:1115</code><p>벽, 함정, 몬스터 검사 후 이동 또는 공격</p><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/movement.cc#L1115">movement.cc:1115 ↗</a></article><i>→</i>
+        <article class="red"><header><b>5</b><small>REACT</small></header><h3>세계가 반응</h3><code>world_reacts()</code><p>환경, 소음과 몬스터 행동을 실행합니다.</p><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L2573">main.cc:2573 ↗</a></article><i>→</i>
+        <article class="amber"><header><b>6</b><small>NEXT</small></header><h3>화면과 다음 입력</h3><code>update_screen()</code><p>바뀐 상태를 그리고 다음 입력으로 복귀</p><span>↶ next turn</span></article>
+      </div>
 
-                <div class="steps">
-                    <article>
-                        <h3>1. Rocky 8 패키지 설치</h3>
-                        <pre><button class="copy" type="button">Copy</button><code>bash scripts/bootstrap-rocky8-wsl.sh</code></pre>
-                    </article>
-                    <article>
-                        <h3>2. 소스 클론과 콘솔 빌드</h3>
-                        <pre><button class="copy" type="button">Copy</button><code>bash scripts/build-dcss-rocky8-wsl.sh --build console --jobs auto</code></pre>
-                    </article>
-                    <article>
-                        <h3>3. 실행 확인</h3>
-                        <pre><button class="copy" type="button">Copy</button><code>bash scripts/test-dcss-build.sh --build-dir "$HOME/src/crawl/crawl-ref/source" --mode console</code></pre>
-                    </article>
-                    <article>
-                        <h3>4. Catch2 테스트</h3>
-                        <pre><button class="copy" type="button">Copy</button><code>bash scripts/build-dcss-rocky8-wsl.sh --build catch2 --jobs auto</code></pre>
-                    </article>
-                </div>
+      <div class="branch-grid">
+        <article><p class="eyebrow">실제 분기</p><h3>같은 <kbd>l</kbd>이라도 목적지에 따라 결과가 달라진다</h3><div class="decision"><span>목적지 (x+1,y)</span><i>→</i><b>빈 바닥?</b><em>YES</em><span>위치 변경</span><em>NO</em><b>몬스터?</b><em>YES</em><span>근접 공격</span><em>NO</em><span>벽 → 취소</span></div></article>
+        <article><p class="eyebrow">관찰할 상태 변화</p><table><thead><tr><th>변수</th><th>전</th><th>후</th></tr></thead><tbody><tr><td><code>you.pos()</code></td><td>(14,9)</td><td>(15,9)</td></tr><tr><td><code>you.time_taken</code></td><td>0</td><td>10</td></tr><tr><td><code>turn_is_over</code></td><td>false</td><td>true</td></tr><tr><td>goblin</td><td>(18,7)</td><td>(17,8)</td></tr></tbody></table><p class="caption">이 값은 흐름 설명용 예시입니다.</p></article>
+      </div>
+      <div class="two-col code-pair">
+        <article class="code-panel"><header><span>main.cc · command dispatch</span><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L2125">공식 소스 ↗</a></header><pre><code><i>2125</i> case CMD_MOVE_DOWN_LEFT:
+<i>2126</i>   move_player_action({-1, 1}); break;
+<i class="mark">2132</i> case CMD_MOVE_RIGHT:
+<i class="mark">2132</i>   move_player_action({ 1, 0}); break;</code></pre></article>
+        <article class="code-panel"><header><span>main.cc · world reaction</span><a href="https://github.com/crawl/crawl/blob/ad7af12/crawl-ref/source/main.cc#L2615">공식 소스 ↗</a></header><pre><code><i>2615</i> run_environment_effects();
+<i>2618</i> player_reacts();
+<i>2623</i> apply_noises();
+<i class="mark">2625</i> handle_monsters(true);
+<i>2629</i> fire_final_effects();</code></pre></article>
+      </div>
+    </section>
 
-                <div class="note-grid">
-                    <div>
-                        <h3>왜 submodule을 초기화하나</h3>
-                        <p>
-                            Rocky 8은 Lua 개발 패키지 버전이 환경마다 다를 수 있습니다. DCSS는 Lua, SQLite, zlib, PCRE 같은
-                            bundled dependency를 submodule로 제공하므로 빌드 스크립트가 첫 빌드 전에 이를 초기화합니다.
-                        </p>
-                    </div>
-                    <div>
-                        <h3>tiles 빌드</h3>
-                        <p>
-                            SDL tiles를 빌드하려면 `bash scripts/bootstrap-rocky8-wsl.sh` 후
-                            `bash scripts/build-dcss-rocky8-wsl.sh --build tiles --jobs auto`를 실행합니다.
-                        </p>
-                    </div>
-                </div>
-            </section>
+    <section class="tint" id="screen">
+      <div class="title"><b>05</b><div><p>실행 결과</p><h2>코드 변화가 화면에 나타나는 방식</h2></div></div>
+      <div class="screens">
+        <figure><figcaption><b>TURN 42 · 입력 전</b><span>@ (14,9) · g (18,7)</span></figcaption><pre><span class="wall">###########</span>
+<span class="wall">#</span>.........<span class="wall">#</span>
+<span class="wall">#</span>.......<span class="monster">g</span>.<span class="wall">#</span>
+<span class="wall">#</span>...<span class="player">@</span>.....<span class="wall">#</span>
+<span class="wall">#</span>.........<span class="wall">#</span>
+<span class="wall">###########</span>
 
-            <section class="band" id="map">
-                <div class="section-head">
-                    <p class="eyebrow">Module 2</p>
-                    <h2>소스 지도</h2>
-                    <p>처음에는 전체 파일을 외우지 말고, 기능별 진입 파일만 잡으면 됩니다.</p>
-                </div>
+HP 15/15   Time 420
+<span class="prompt">Command: l_</span></pre></figure>
+        <div class="screen-arrow"><kbd>l</kbd><small>한 턴</small><i>→</i></div>
+        <figure><figcaption><b>TURN 43 · 반응 후</b><span>@ (15,9) · g (17,8)</span></figcaption><pre><span class="wall">###########</span>
+<span class="wall">#</span>.........<span class="wall">#</span>
+<span class="wall">#</span>.........<span class="wall">#</span>
+<span class="wall">#</span>....<span class="player">@</span>.<span class="monster">g</span>..<span class="wall">#</span>
+<span class="wall">#</span>.........<span class="wall">#</span>
+<span class="wall">###########</span>
 
-                <div class="file-map">
-                    <div><strong>main.cc</strong><span>엔트리, 입력 루프, command dispatch</span></div>
-                    <div><strong>startup.cc</strong><span>시작 메뉴, 저장 복구, 새 게임 구성</span></div>
-                    <div><strong>initfile.cc</strong><span>명령행 옵션과 rc 설정</span></div>
-                    <div><strong>player*.cc</strong><span>플레이어 상태, 반응, 장비</span></div>
-                    <div><strong>mon-*.cc</strong><span>몬스터 행동, 주문, 사망, 장비</span></div>
-                    <div><strong>dgn-*.cc / maps.cc</strong><span>던전 생성과 vault 배치</span></div>
-                    <div><strong>item-*.cc / invent.cc</strong><span>아이템 생성, 이름, 사용, UI</span></div>
-                    <div><strong>dat/</strong><span>콘텐츠 데이터, 설명문, Lua, vault</span></div>
-                </div>
-            </section>
+HP 15/15   Time 430
+<span class="message">The goblin moves closer.</span></pre></figure>
+      </div>
+      <div class="callouts"><article><b>① 플레이어 이동</b><p><code>move_player_action()</code>이 @ 좌표를 옮깁니다.</p></article><article><b>② 시간 소비</b><p><code>time_taken</code>이 월드 반응을 허용합니다.</p></article><article><b>③ 몬스터 행동</b><p><code>handle_monsters()</code>가 g를 이동시킵니다.</p></article><article><b>④ 다시 렌더링</b><p>새 좌표와 메시지가 화면에 반영됩니다.</p></article></div>
+    </section>
 
-            <section class="band" id="entry">
-                <div class="section-head">
-                    <p class="eyebrow">Module 3</p>
-                    <h2>진입점: `main()`</h2>
-                    <p>`crawl-ref/source/main.cc:240`에서 프로그램이 시작됩니다.</p>
-                </div>
+    <section id="design">
+      <div class="title"><b>06</b><div><p>상태와 설계 철학</p><h2>공유된 세계 상태 + 명시적인 턴 단계</h2></div></div>
+      <div class="architecture">
+        <div class="control"><small>CONTROL</small><code>_input()</code><code>process_command()</code><code>world_reacts()</code></div>
+        <div class="bus"><span>READ / MUTATE</span></div>
+        <div class="states"><article><b>you</b><p>HP · 위치 · 장비 · 시간</p></article><article><b>env</b><p>지형 · 몬스터 · 아이템</p></article><article><b>crawl_state</b><p>입력 · 저장 · 종료</p></article><article><b>Options</b><p>rc · 명령행 설정</p></article><article><b>clua / dlua</b><p>사용자 · 던전 Lua</p></article></div>
+      </div>
+      <div class="philosophy"><article><b>01</b><h3>결정론</h3><p>같은 seed와 입력을 재현할 수 있도록 턴 단계와 난수 순서가 중요합니다.</p></article><article><b>02</b><h3>행동과 시간</h3><p>UI 명령은 턴을 쓰지 않고, 행동이 시간을 만들 때 세계가 반응합니다.</p></article><article><b>03</b><h3>데이터 분리</h3><p>맵, 설명, vault, Lua를 <code>dat/</code>에 두어 콘텐츠를 엔진에서 분리합니다.</p></article><article><b>04</b><h3>직접적인 흐름</h3><p>전역 상태의 결합도와 맞바꾸어 수천 규칙의 호출 경로를 짧게 유지합니다.</p></article></div>
+    </section>
 
-                <div class="flow-wrap">
-                    <img src="assets/call-flow.svg" alt="main에서 turn loop까지의 호출 흐름 다이어그램">
-                </div>
-
-                <div class="explain">
-                    <p>
-                        `main()`은 게임 로직을 바로 실행하지 않습니다. locale, crash handler, keybinding, signal, 데이터 테이블,
-                        옵션 파일을 먼저 준비합니다. 그 다음 `_launch_game_loop()`로 들어갑니다.
-                    </p>
-                    <pre><button class="copy" type="button">Copy</button><code>main()
-  parse_args(..., rc_only=true)
-  read_init_file()
-  parse_args(..., rc_only=false)
-  _launch_game_loop()</code></pre>
-                </div>
-            </section>
-
-            <section class="band" id="startup">
-                <div class="section-head">
-                    <p class="eyebrow">Module 4</p>
-                    <h2>시작 단계: `startup_step()`</h2>
-                    <p>`crawl-ref/source/startup.cc:1013`의 `startup_step()`은 새 게임과 저장 복구의 분기점입니다.</p>
-                </div>
-
-                <div class="timeline">
-                    <div><span>1</span><strong>_initialize()</strong><p>UI, 데이터, 런타임 상태를 게임 시작 가능 상태로 맞춥니다.</p></div>
-                    <div><span>2</span><strong>read_startup_prefs()</strong><p>이전 시작 옵션과 이름 기본값을 읽습니다.</p></div>
-                    <div><span>3</span><strong>_show_startup_menu()</strong><p>필요하면 종족/직업/게임 타입을 고르게 합니다.</p></div>
-                    <div><span>4</span><strong>restore_game() or setup_game()</strong><p>저장 파일을 열거나 새 캐릭터와 첫 층을 만듭니다.</p></div>
-                    <div><span>5</span><strong>_post_init()</strong><p>플레이 가능 직전의 후처리를 수행합니다.</p></div>
-                </div>
-            </section>
-
-            <section class="band" id="turn">
-                <div class="section-head">
-                    <p class="eyebrow">Module 5</p>
-                    <h2>턴 루프: 입력 하나가 세계 반응으로</h2>
-                    <p>`_launch_game()` 안의 `while (true) _input();`가 실제 플레이 루프입니다.</p>
-                </div>
-
-                <div class="turn-grid">
-                    <article>
-                        <h3>`_input()`</h3>
-                        <p>
-                            턴 시작 처리, 자동 줍기, delay 처리, Lua `ready()` hook, 키 입력 대기를 담당합니다.
-                            핵심 지점은 `main.cc:1083`부터입니다.
-                        </p>
-                    </article>
-                    <article>
-                        <h3>`_get_next_cmd()`</h3>
-                        <p>
-                            키 입력을 `command_type`으로 바꿉니다. 여기까지는 아직 게임 세계가 변하지 않을 수 있습니다.
-                        </p>
-                    </article>
-                    <article>
-                        <h3>`process_command()`</h3>
-                        <p>
-                            큰 `switch` 문으로 명령을 실제 함수에 분배합니다. 이동, 공격, 주문, 아이템, UI 명령이 여기서 갈라집니다.
-                        </p>
-                    </article>
-                    <article>
-                        <h3>`world_reacts()`</h3>
-                        <p>
-                            플레이어 행동이 시간을 소비했다면 환경 효과, 플레이어 반응, 몬스터 행동, cloud, trap, 저장 체크포인트를 처리합니다.
-                        </p>
-                    </article>
-                </div>
-
-                <div class="signal">
-                    <strong>전자공학식으로 읽기</strong>
-                    <p>
-                        `you`, `env`, `crawl_state`는 상태 레지스터 묶음처럼 보고, `_input()`은 제어기,
-                        `process_command()`는 디코더, `world_reacts()`는 다음 클럭에서 주변 회로가 반응하는 단계처럼 보면 흐름이 잡힙니다.
-                    </p>
-                </div>
-            </section>
-
-            <section class="band" id="state">
-                <div class="section-head">
-                    <p class="eyebrow">Module 6</p>
-                    <h2>상태 객체</h2>
-                    <p>DCSS는 현대적인 순수 객체 모델보다 전역 상태를 중심으로 한 절차형 구조에 가깝습니다.</p>
-                </div>
-
-                <div class="state-grid">
-                    <div><strong>`you`</strong><span>플레이어 HP, MP, 위치, 장비, 상태 이상, 스킬</span></div>
-                    <div><strong>`env`</strong><span>현재 층의 지형, 몬스터, 아이템, cloud, marker</span></div>
-                    <div><strong>`crawl_state`</strong><span>입력 대기, 게임 타입, 테스트 모드, 저장/종료 상태</span></div>
-                    <div><strong>`clua`</strong><span>사용자 Lua, rc, macro, hook</span></div>
-                    <div><strong>`dlua`</strong><span>던전 생성과 vault Lua</span></div>
-                    <div><strong>`Options`</strong><span>rc 파일과 명령행에서 온 설정값</span></div>
-                </div>
-            </section>
-
-            <section class="band" id="data">
-                <div class="section-head">
-                    <p class="eyebrow">Module 7</p>
-                    <h2>데이터와 Lua</h2>
-                    <p>많은 콘텐츠는 C++이 아니라 `dat/` 아래의 텍스트 데이터와 Lua로 분리되어 있습니다.</p>
-                </div>
-
-                <div class="data-layout">
-                    <div>
-                        <h3>`dat/des/`</h3>
-                        <p>vault와 레벨 조각입니다. 맵 제작은 컴파일 없이 시작할 수 있는 좋은 입문 과제입니다.</p>
-                    </div>
-                    <div>
-                        <h3>`dat/descript/`</h3>
-                        <p>아이템, 몬스터, 능력 설명문입니다. 게임 내 help와 description으로 이어집니다.</p>
-                    </div>
-                    <div>
-                        <h3>`dat/database/`</h3>
-                        <p>대사, 도움말, 랜덤 이름 등 플레이 경험을 구성하는 텍스트 데이터가 모입니다.</p>
-                    </div>
-                    <div>
-                        <h3>`dat/dlua/`, `dat/clua/`</h3>
-                        <p>던전 생성 Lua와 사용자 Lua를 나눕니다. C++ 본체가 콘텐츠 스크립트를 호출하는 구조입니다.</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="band" id="coverage">
-                <div class="section-head">
-                    <p class="eyebrow">Module 8</p>
-                    <h2>구조 맵과 설명 커버리지</h2>
-                    <p>전체 파일을 설명했는지 판단하려면 먼저 분모와 설명 수준을 나눠야 합니다.</p>
-                </div>
-
-                <div class="coverage-grid">
-                    <div><strong>11,241</strong><span>전체 `crawl-ref/source` 파일</span></div>
-                    <div><strong>2,535</strong><span>first-party 설명 대상 파일</span></div>
-                    <div><strong>100.0%</strong><span>서브시스템 매핑 커버</span></div>
-                    <div><strong>100.0%</strong><span>파일별 최소 설명 커버</span></div>
-                    <div><strong>0.9%</strong><span>상세 실행 흐름 deep 커버</span></div>
-                </div>
-
-                <div class="signal">
-                    <strong>현재 결론</strong>
-                    <p>
-                        전체 구조 맵과 서브시스템 설명은 만들어졌고, 엔트리/플레이어 턴/몬스터 턴은 deep-dive로 확장했습니다.
-                        또한 first-party 파일 2,535개 전체에 대한 파일별 최소 설명 카탈로그를 생성했습니다.
-                        파일별 분모는 <code>coverage/generated/dcss_file_inventory.csv</code>, 요약은
-                        <code>coverage/generated/dcss_coverage_report.md</code>, 파일별 설명은
-                        <code>coverage/generated/dcss_file_explanations.md</code>에서 확인합니다.
-                    </p>
-                </div>
-
-                <pre><button class="copy" type="button">Copy</button><code>./scripts/analyze_dcss_coverage.py</code></pre>
-            </section>
-
-            <section class="band" id="tests">
-                <div class="section-head">
-                    <p class="eyebrow">Module 9</p>
-                    <h2>테스트와 읽기 과제</h2>
-                    <p>처음부터 전부 이해하려고 하지 말고, 입력 하나를 끝까지 추적하세요.</p>
-                </div>
-
-                <div class="lab">
-                    <div>
-                        <h3>테스트 명령</h3>
-                        <pre><button class="copy" type="button">Copy</button><code>bash scripts/build-dcss-rocky8-wsl.sh --build catch2 --jobs auto
-bash scripts/build-dcss-rocky8-wsl.sh --build debug --jobs auto
-bash scripts/test-dcss-build.sh --build-dir "$HOME/src/crawl/crawl-ref/source" --mode debug --lua-tests</code></pre>
-                    </div>
-                    <div>
-                        <h3>추천 과제</h3>
-                        <ul>
-                            <li>`CMD_MOVE_RIGHT`가 `move_player_action()`으로 이어지는 경로를 따라가기</li>
-                            <li>`world_reacts()`에서 몬스터 행동이 호출되는 지점 찾기</li>
-                            <li>`dat/descript/`의 설명문이 게임 화면에 표시되는 경로 검색하기</li>
-                            <li>Catch2 테스트 하나를 읽고 fixture가 어떤 전역 상태를 준비하는지 정리하기</li>
-                        </ul>
-                    </div>
-                </div>
-            </section>
-        </main>
-    </div>
-
-    <script src="assets/app.js"></script>
+    <section class="dark" id="lab">
+      <div class="title"><b>07</b><div><p>직접 검증하기</p><h2>GDB로 오른쪽 이동 경로 멈춰 보기</h2></div></div>
+      <div class="lab-grid">
+        <article><h3>1. 디버그 빌드</h3><pre><button>복사</button><code>./scripts/build_crawl.sh --debug --use-submodules</code></pre><h3>2. GDB 시작</h3><pre><button>복사</button><code>cd crawl/crawl-ref/source
+gdb --args ./crawl -seed 1</code></pre></article>
+        <article><h3>3. 중단점</h3><pre><button>복사</button><code>break process_command
+break move_player_action
+break world_reacts
+run</code></pre><h3>4. 멈춘 뒤 확인</h3><pre><button>복사</button><code>print cmd
+print you.pos()
+print you.time_taken
+continue</code></pre></article>
+      </div>
+      <div class="trace"><span>예상 중단 순서</span><code>process_command</code><i>→</i><code>move_player_action</code><i>→</i><code>world_reacts</code><i>→</i><code>handle_monsters</code></div>
+      <div class="checklist"><label><input type="checkbox"> 실행 파일 위치 확인</label><label><input type="checkbox"> <code>main()</code> 열기</label><label><input type="checkbox"> <kbd>l</kbd>에서 중단</label><label><input type="checkbox"> <code>you.pos()</code> 변화 확인</label></div>
+    </section>
+    <footer class="page-footer"><span>Stone Soup Study · source <code>ad7af12</code></span><a href="#top">맨 위로 ↑</a></footer>
+  </main>
+</div>
+<script src="assets/app.js"></script>
 </body>
 </html>
